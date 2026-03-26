@@ -1,0 +1,45 @@
+// Struct definition
+mut struct Product {
+  name: string,
+  price: number,
+  category: string
+}
+
+// Trait with apply_discount method
+trait Discountable {
+  fn apply_discount(self, rate: number) -> Product;
+}
+
+// Implement trait for Product
+impl Discountable for Product {
+  fn apply_discount(self, rate: number) {
+    self.price = self.price * (1.0 - rate);
+    return self;
+  }
+}
+
+impl Product {
+  fn describe(self) {
+    return f"{self.name} ({self.category}) — ${self.price}";
+  }
+}
+
+// Create 5 products
+let products = [
+  Product("The Pragmatic Programmer", 59.99, "Books"),
+  Product("Mechanical Keyboard", 129.00, "Electronics"),
+  Product("Desk Lamp", 34.99, "Office"),
+  Product("Clean Code", 54.99, "Books"),
+  Product("USB-C Hub", 89.00, "Electronics")
+];
+
+// Filter products over $50
+let expensive = [p for p in products if p.price > 50.0];
+
+// Apply 10% discount to each
+let discounted = [p.apply_discount(0.10) for p in expensive];
+
+// Emit results
+for (p in discounted) {
+  emit p.describe();
+}

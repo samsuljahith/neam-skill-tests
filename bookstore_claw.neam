@@ -1,0 +1,64 @@
+// RAG knowledge base backed by books.json with hybrid retrieval
+knowledge BooksCatalog {
+  vector_store: "usearch",
+  embedding_model: "nomic-embed-text",
+  chunk_size: 200,
+  chunk_overlap: 50,
+  sources: [
+    { type: "file", path: "./books.json" }
+  ],
+  retrieval_strategy: "hybrid",
+  top_k: 5
+}
+
+// Skill: search books by genre
+skill search_books_by_genre {
+  description: "Search the bookstore catalog for books in a specific genre"
+  params: { genre: string }
+  impl(genre) {
+    let results = BooksCatalog.query(f"books in genre: {genre}");
+    if (results == nil || len(results) == 0) {
+      return f"No books found for genre: {genre}";
+    }
+    return results;
+  }
+}
+
+// Channels: CLI and HTTP
+channel bookstore_cli {
+  type: "cli"
+  prompt: "bookstore> "
+}
+
+channel bookstore_http {
+  type: "http"
+  port: 8080
+  path: "/chat"
+}
+
+// Claw agent with session persistence, channels, skill, and RAG
+claw agent SupportBot {
+  provider: "openai"
+  model: "gpt-4o-mini"
+  system: "You are a helpful bookstore assistant. Help customers find books, check availability, and answer questions about our catalog."
+
+  channels: [bookstore_cli, bookstore_http]
+  skills: [search_books_by_genre]
+  connected_knowledge: [BooksCatalog]
+
+  session: {
+    idle_reset_minutes: 30
+    max_history_turns: 50
+    compaction: "auto"
+  }
+
+  semantic_memory: {
+    backend: "sqlite"
+    embedding_model: "nomic-embed-text"
+    search: "hybrid"
+    top_k: 5
+  }
+}
+
+let response = SupportBot.ask("What mystery books do you have?");
+emit response;

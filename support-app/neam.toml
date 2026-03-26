@@ -1,0 +1,35 @@
+neam_version = "1.0"
+
+[project]
+name = "customer-support-app"
+version = "1.0.0"
+type = "binary"
+
+[project.entry_points]
+main = "src/main.neam"
+
+[agent]
+provider = "openai"
+model = "gpt-4o-mini"
+tracing = true
+
+[agent.limits]
+max-tokens-per-request = 4096
+timeout-seconds = 300
+max-retries = 3
+
+[security]
+prompt_injection = "deny"
+pii_detection = "redact"
+max_input_length = 2000
+
+[deploy]
+target = "docker"
+
+[deploy.kubernetes]
+namespace = "production"
+replicas = 2
+
+[budget]
+daily-budget-usd = 10.0
+daily-token-limit = 100000

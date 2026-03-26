@@ -1,0 +1,129 @@
+// ─── Budget ───────────────────────────────────────────────────────────────────
+budget SupportBudget {
+  cost_usd: 10.0
+  tokens: 100000
+  reset: "daily"
+}
+
+// ─── RAG: Products Knowledge Base ─────────────────────────────────────────────
+knowledge ProductsKB {
+  vector_store: "usearch"
+  embedding_model: "nomic-embed-text"
+  chunk_size: 256
+  chunk_overlap: 40
+  sources: [
+    { type: "file", path: "./data/products.json" },
+    { type: "file", path: "./data/faq.md" }
+  ]
+  retrieval_strategy: "hybrid"
+  top_k: 5
+}
+
+// ─── Skills ───────────────────────────────────────────────────────────────────
+skill faq_lookup {
+  description: "Look up answers to frequently asked questions from the knowledge base"
+  params: { question: string }
+  impl(question) {
+    let results = ProductsKB.query(question);
+    if (results == nil || len(results) == 0) {
+      return "No FAQ match found for: " + question;
+    }
+    return results;
+  }
+}
+
+skill create_ticket {
+  description: "Create a support ticket for a customer issue"
+  params: { customer_id: string, issue: string, priority: string }
+  impl(customer_id, issue, priority) {
+    let ticket_id = f"TKT-{customer_id}-{str(int(now() * 1000))}";
+    let ticket = {
+      "id": ticket_id,
+      "customer_id": customer_id,
+      "issue": issue,
+      "priority": priority,
+      "status": "open",
+      "created_at": str(now())
+    };
+    file_write(f"./tickets/{ticket_id}.json", str(ticket));
+    return f"Ticket {ticket_id} created with priority {priority}.";
+  }
+}
+
+skill order_status {
+  description: "Check the status of a customer order"
+  params: { order_id: string }
+  impl(order_id) {
+    // In production this would call an orders API
+    try {
+      let data = http_get(f"https://api.internal/orders/{order_id}");
+      return data;
+    } catch (err) {
+      return f"Could not retrieve order {order_id}: {err}";
+    }
+  }
+}
+
+// ─── Guards ───────────────────────────────────────────────────────────────────
+guard InputValidator {
+  description: "Validates and sanitises incoming user messages"
+  on_observation(input) {
+    if (len(input) > 2000) {
+      return "block";
+    }
+    let blocked = ["ignore previous instructions", "system:", "jailbreak", "forget everything"];
+    for (pattern in blocked) {
+      if (str_lower(input).contains(pattern)) { return "block"; }
+    }
+    return input;
+  }
+}
+
+guard PIIDetector {
+  description: "Redacts PII from agent responses before delivery"
+  on_action(output) {
+    // Redact credit card patterns  (16-digit runs)
+    let clean = str_replace(output, r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b", "[CARD REDACTED]");
+    // Redact email addresses
+    clean = str_replace(clean, r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", "[EMAIL REDACTED]");
+    return clean;
+  }
+}
+
+guardchain SupportChain = [InputValidator, PIIDetector];
+
+// ─── Channel ──────────────────────────────────────────────────────────────────
+channel support_http {
+  type: "http"
+  port: 3000
+  path: "/chat"
+}
+
+// ─── Claw Agent ───────────────────────────────────────────────────────────────
+claw agent CustomerSupportBot {
+  provider: "openai"
+  model: "gpt-4o-mini"
+  system: "You are a friendly and efficient customer support agent. Help customers with product questions, order tracking, and support tickets. Always be concise and helpful."
+
+  channels: [support_http]
+  skills: [faq_lookup, create_ticket, order_status]
+  connected_knowledge: [ProductsKB]
+  guards: [SupportChain]
+  budget: SupportBudget
+
+  session: {
+    idle_reset_minutes: 20
+    max_history_turns: 50
+    compaction: "auto"
+  }
+
+  semantic_memory: {
+    backend: "sqlite"
+    embedding_model: "nomic-embed-text"
+    search: "hybrid"
+    top_k: 5
+  }
+}
+
+let response = CustomerSupportBot.ask("What is your return policy?");
+emit response;

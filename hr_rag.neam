@@ -1,0 +1,34 @@
+// RAG knowledge base with hybrid retrieval, cosine similarity, local vector store
+knowledge CompanyDocs {
+  vector_store: "usearch"
+  embedding_model: "nomic-embed-text"
+  chunk_size: 512
+  chunk_overlap: 50
+  similarity: "cosine"
+  sources: [
+    { type: "file", path: "./docs/hr_handbook.md" },
+    { type: "file", path: "./docs/leave_policy.md" },
+    { type: "file", path: "./docs/code_of_conduct.md" },
+    { type: "file", path: "./docs/benefits.md" }
+  ]
+  retrieval_strategy: "hybrid"
+  top_k: 5
+}
+
+// HR policy agent connected to the knowledge base
+agent HRPolicyBot {
+  provider: "openai"
+  model: "gpt-4o-mini"
+  system: "You are an HR policy assistant. Answer employee questions strictly based on the company documentation provided. If the answer is not found in the documentation, say so clearly."
+  connected_knowledge: [CompanyDocs]
+}
+
+// Example queries
+let q1 = HRPolicyBot.ask("How many days of annual leave am I entitled to?");
+emit q1;
+
+let q2 = HRPolicyBot.ask("What is the policy on remote work?");
+emit q2;
+
+let q3 = HRPolicyBot.ask("How do I report a code of conduct violation?");
+emit q3;

@@ -1,0 +1,97 @@
+// Skills for file I/O
+skill write_file {
+  description: "Write content to a file"
+  params: { path: string, content: string }
+  impl(path, content) {
+    file_write(path, content);
+    return f"Written to {path}";
+  }
+}
+
+skill read_file {
+  description: "Read content from a file"
+  params: { path: string }
+  impl(path) {
+    let content = file_read(path);
+    if (content == nil) { return "File not found"; }
+    return content;
+  }
+}
+
+// Verify function: checks formatting and keyword matching
+fun verify_resume(ctx) {
+  let resume = file_read("./resume_output/resume.md");
+
+  if (resume == nil) {
+    return VerifyResult.Retry("resume.md not found. Write the resume to ./resume_output/resume.md.");
+  }
+
+  // Check formatting: must have standard resume sections
+  let has_summary   = resume.contains("## Summary") || resume.contains("# Summary");
+  let has_experience = resume.contains("## Experience") || resume.contains("# Experience");
+  let has_skills    = resume.contains("## Skills") || resume.contains("# Skills");
+  let has_education = resume.contains("## Education") || resume.contains("# Education");
+
+  if (!has_summary || !has_experience || !has_skills || !has_education) {
+    return VerifyResult.Retry(
+      "Resume is missing required sections. Ensure it includes: Summary, Experience, Skills, and Education."
+    );
+  }
+
+  // Check keyword matching: read job description and verify keywords appear in resume
+  let job_desc = file_read("./resume_output/job_description.txt");
+  if (job_desc != nil) {
+    let keywords = job_desc
+      |> str_split(" ")
+      |> filter(fn(w) { len(w) > 6; })
+      |> map(fn(w) { str_lower(w); });
+
+    let matched = [kw for kw in keywords if resume.contains(kw)];
+    let match_rate = len(matched) / len(keywords);
+
+    if (match_rate < 0.3) {
+      return VerifyResult.Retry(
+        f"Keyword match rate too low ({int(match_rate * 100)}%). Tailor the resume more closely to the job description keywords."
+      );
+    }
+  }
+
+  if (ctx.iteration >= 2) {
+    return VerifyResult.Done(f"Resume verified after {ctx.iteration} iteration(s). Formatting and keyword match passed.");
+  }
+
+  return VerifyResult.Retry("Resume looks good — do one final pass to tighten language and improve impact statements.");
+}
+
+// Forge agent
+forge agent ResumeBuilder {
+  provider: "openai"
+  model: "gpt-4o"
+  system: "You are an expert resume writer. Read the job description from ./resume_output/job_description.txt, then write a tailored, professional resume in Markdown to ./resume_output/resume.md. Use clear section headers: Summary, Experience, Skills, and Education. Mirror keywords from the job description naturally throughout."
+  verify: verify_resume
+  skills: [write_file, read_file]
+  workspace: "./resume_output"
+
+  loop {
+    max_iterations: 3
+    prompt_file: "prompt.md"
+    plan_file: "plan.txt"
+    progress_file: "progress.jsonl"
+    learnings_file: "learnings.jsonl"
+  }
+
+  checkpoint: "git"
+}
+
+// Write the job description to the workspace before running
+file_write("./resume_output/job_description.txt",
+  "Senior Software Engineer — Python, distributed systems, Kubernetes, CI/CD, team leadership, microservices, AWS."
+);
+
+let outcome = ResumeBuilder.run();
+match outcome {
+  Completed(msg)    => { emit f"Resume complete: {msg}"; },
+  MaxIterations     => { emit "Reached max iterations (3). Check ./resume_output/resume.md for latest draft."; },
+  Aborted(reason)   => { emit f"Aborted: {reason}"; },
+  BudgetExhausted   => { emit "Budget exhausted before completion."; }
+}

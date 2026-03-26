@@ -1,0 +1,28 @@
+tool Calculator {
+  description: "Perform basic math calculations",
+  params: [
+    { name: "operation", schema: { "type": "string" } },
+    { name: "a", schema: { "type": "number" } },
+    { name: "b", schema: { "type": "number" } }
+  ],
+  impl(operation, a, b) {
+    if (operation == "add") { return a + b; }
+    if (operation == "sub") { return a - b; }
+    if (operation == "mul") { return a * b; }
+    if (operation == "div") {
+      if (b == 0) { return "Error: division by zero"; }
+      return a / b;
+    }
+    return "Error: unknown operation";
+  }
+}
+
+agent WeatherBot {
+  provider: "openai",
+  model: "gpt-4o-mini",
+  system: "You are a helpful weather assistant",
+  skills: [Calculator]
+}
+
+let response = WeatherBot.ask("What is the weather like today?");
+emit response;

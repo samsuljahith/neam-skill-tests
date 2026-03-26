@@ -1,0 +1,66 @@
+// Skills
+skill web_search {
+  description: "Search the web for information on a topic"
+  params: { query: string }
+  impl(query) {
+    let url = f"https://api.duckduckgo.com/?q={query}&format=json";
+    try {
+      return http_get(url);
+    } catch (err) {
+      return f"Search unavailable: {err}";
+    }
+  }
+}
+
+// Agents
+agent Researcher {
+  provider: "openai"
+  model: "gpt-4o"
+  system: "You are a thorough research specialist. Search the web, gather facts, and return structured research notes with sources."
+  skills: [web_search]
+}
+
+agent Writer {
+  provider: "openai"
+  model: "gpt-4o-mini"
+  system: "You are a skilled content writer. Draft clear, engaging, well-structured articles from research notes provided to you."
+}
+
+agent Reviewer {
+  provider: "openai"
+  model: "gpt-4o-mini"
+  system: "You are a meticulous editor and quality reviewer. Check content for accuracy, clarity, tone, grammar, and factual consistency. Return a final polished version."
+}
+
+// Runner with dag_execute orchestration
+runner ContentPipeline {
+  entry_agent: Researcher
+  max_turns: 10
+  tracing: enabled
+}
+
+let topic = "The impact of large language models on software engineering";
+
+// Sequential pipeline via dag_execute
+let results = dag_execute([
+  {
+    "id": "research",
+    "agent": "Researcher",
+    "task": f"Research this topic thoroughly and return structured notes: {topic}",
+    "depends_on": []
+  },
+  {
+    "id": "write",
+    "agent": "Writer",
+    "task": "Draft a 500-word article from the research notes provided.",
+    "depends_on": ["research"]
+  },
+  {
+    "id": "review",
+    "agent": "Reviewer",
+    "task": "Review the draft for quality, accuracy, and clarity. Return a final polished version.",
+    "depends_on": ["write"]
+  }
+]);
+
+emit results["review"];

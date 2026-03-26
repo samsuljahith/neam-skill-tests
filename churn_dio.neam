@@ -1,0 +1,57 @@
+// Budget
+budget ChurnBudget {
+  cost: 500.00
+  tokens: 2000000
+  reset: "daily"
+}
+
+// Infrastructure profile with postgres
+infrastructure_profile ChurnInfra {
+  data_warehouse: { platform: "postgres", connection: "pg://localhost/ecommerce" }
+}
+
+// SQL connection for analyst agent
+sql_connection EcommerceDB {
+  platform: "postgres"
+  connection: "pg://localhost/ecommerce"
+  database: "ecommerce"
+}
+
+// Domain context for the analyst
+domain_context ChurnDomain {
+  glossary: {
+    churn: "Customer with no orders in the last 90 days",
+    ltv: "Lifetime value — SUM of all order totals per customer",
+    recency: "Days since last purchase"
+  }
+  default_schema: "public"
+}
+
+// DataScientist agent — ML modelling
+datascientist agent ChurnScientist {
+  provider: "openai"
+  model: "gpt-4o"
+  temperature: 0.2
+  budget: ChurnBudget
+}
+
+// Analyst agent — SQL insights and reporting
+analyst agent ChurnAnalyst {
+  provider: "openai"
+  model: "gpt-4o-mini"
+  connections: [EcommerceDB]
+  domain_context: ChurnDomain
+  budget: ChurnBudget
+}
+
+// DIO master orchestrator in config mode
+dio agent ChurnDIO {
+  mode: "config"
+  task: "Predict customer churn for an e-commerce company. Identify at-risk customers, surface key churn drivers, build an ML model, and produce actionable retention recommendations."
+  infrastructure: ChurnInfra
+  provider: "openai"
+  model: "gpt-4o"
+  budget: ChurnBudget
+}
+
+print(dio_solve(ChurnDIO, "full_system"));
